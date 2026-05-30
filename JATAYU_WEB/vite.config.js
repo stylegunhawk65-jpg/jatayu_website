@@ -9,6 +9,7 @@ export default defineConfig({
   resolve: {
     alias: {
       'react-is': fileURLToPath(new URL('./src/shims/react-is.js', import.meta.url)),
+      'es-toolkit/compat/get': fileURLToPath(new URL('./src/shims/es-toolkit-get.js', import.meta.url)),
     },
   },
   optimizeDeps: {
