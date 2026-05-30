@@ -11,4 +11,10 @@ export default defineConfig({
       'react-is': fileURLToPath(new URL('./src/shims/react-is.js', import.meta.url)),
     },
   },
+  optimizeDeps: {
+    exclude: ['recharts', 'react-is'],
+  },
+  build: {
+    minify: 'terser',
+  },
 })
