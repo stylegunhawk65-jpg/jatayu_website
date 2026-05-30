@@ -1,8 +1,30 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Activity, Heart, Droplets, Thermometer, Wind, ShieldAlert } from 'lucide-react';
 import { useRealtimeVitals } from '../hooks/useRealtimeVitals';
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
+import { AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
+
+// Custom hook to observe parent width for robust responsiveness without name-mangling ResponsiveContainer crashes
+const useParentWidth = (targetRef) => {
+  const [width, setWidth] = useState(0);
+
+  useEffect(() => {
+    if (!targetRef.current) return;
+    
+    // Set initial width
+    setWidth(targetRef.current.getBoundingClientRect().width);
+
+    const observer = new ResizeObserver((entries) => {
+      if (!Array.isArray(entries) || !entries.length) return;
+      setWidth(entries[0].contentRect.width);
+    });
+
+    observer.observe(targetRef.current);
+    return () => observer.disconnect();
+  }, [targetRef]);
+
+  return width;
+};
 
 const colorClasses = {
   red: {
@@ -85,7 +107,7 @@ const StatCard = ({ title, value, unit, icon: Icon, color, delay }) => {
                 ease: "easeInOut"
               }}
             >
-              <Icon className="w-6 h-6 animate-pulse-like" />
+              <Icon className="w-6 h-6" />
             </motion.div>
           ) : (
             <Icon className="w-6 h-6" />
@@ -117,9 +139,10 @@ const StatCard = ({ title, value, unit, icon: Icon, color, delay }) => {
 const DashboardStats = () => {
   const { vitals, loading, error, isOnline } = useRealtimeVitals();
   const [dismissedFall, setDismissedFall] = useState(false);
+  const chartContainerRef = useRef(null);
+  const chartWidth = useParentWidth(chartContainerRef);
 
   const [bpmHistory, setBpmHistory] = useState(() => {
-    // Populate with baseline historical values to animate on load
     const history = [];
     const now = Date.now();
     for (let i = 29; i >= 0; i--) {
@@ -133,7 +156,6 @@ const DashboardStats = () => {
     return history;
   });
 
-  // Track live BPM values in Recharts history sliding window
   useEffect(() => {
     if (vitals && vitals.bpm) {
       setBpmHistory(prev => {
@@ -147,14 +169,12 @@ const DashboardStats = () => {
     }
   }, [vitals.bpm]);
 
-  // Reset fall alert override when fallDetected resolves
   useEffect(() => {
     if (vitals && !vitals.fallDetected) {
       setDismissedFall(false);
     }
   }, [vitals?.fallDetected]);
 
-  // Fallback / Loading UI
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center h-96 glass-panel border-primary-500/20">
@@ -188,7 +208,6 @@ const DashboardStats = () => {
 
   return (
     <div className="space-y-6">
-      {/* Firebase sync error warning */}
       {error && (
         <div className="p-4 rounded-xl border border-red-500/30 bg-red-500/10 text-red-200 text-sm flex items-center justify-between animate-pulse">
           <div className="flex items-center gap-2">
@@ -204,7 +223,6 @@ const DashboardStats = () => {
           <p className="text-sm text-gray-400">Live sync from wearable neural-link</p>
         </div>
         
-        {/* Dynamic Connection Indicator */}
         <div className={`flex items-center gap-2 text-sm ${isOnline ? 'text-primary-500 bg-primary-500/10 border-primary-500/20' : 'text-yellow-500 bg-yellow-500/10 border-yellow-500/20'} px-3 py-1 rounded-full border transition-all duration-300`}>
           <span className="relative flex h-2 w-2">
             {isOnline && (
@@ -216,7 +234,6 @@ const DashboardStats = () => {
         </div>
       </div>
 
-      {/* Grid of Vitals cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCard title="Heart Rate" value={bpm} unit="bpm" icon={Heart} color={hrColor} delay={0.1} />
         <StatCard title="Blood Oxygen" value={spo2} unit="%" icon={Wind} color="primary" delay={0.2} />
@@ -224,7 +241,6 @@ const DashboardStats = () => {
         <StatCard title="Hydration" value={hydration} unit="%" icon={Droplets} color="blue" delay={0.4} />
       </div>
 
-      {/* Recharts neural graph */}
       <motion.div 
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -240,16 +256,16 @@ const DashboardStats = () => {
           </select>
         </div>
         
-        <div className="h-64 w-full relative">
-          {/* Subtle background grids */}
+        {/* Dynamic observed container width */}
+        <div ref={chartContainerRef} className="h-64 w-full relative">
           <div className="absolute inset-0 flex flex-col justify-between py-6 pointer-events-none opacity-20">
             {[...Array(4)].map((_, i) => (
               <div key={i} className="w-full h-px bg-white/5" />
             ))}
           </div>
           
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={bpmHistory} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+          {chartWidth > 0 && (
+            <AreaChart width={chartWidth} height={256} data={bpmHistory} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
               <defs>
                 <linearGradient id="colorBpm" x1="0" y1="0" x2="0" y2="100%">
                   <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.4}/>
@@ -292,11 +308,10 @@ const DashboardStats = () => {
                 animationDuration={300}
               />
             </AreaChart>
-          </ResponsiveContainer>
+          )}
         </div>
       </motion.div>
 
-      {/* Fall Detection Overlay Warning Popup */}
       <AnimatePresence>
         {fallDetected && !dismissedFall && (
           <motion.div
@@ -305,7 +320,6 @@ const DashboardStats = () => {
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 bg-red-950/80 backdrop-blur-md flex items-center justify-center p-4"
           >
-            {/* Screen edge pulsing glowing overlay */}
             <div className="absolute inset-0 border-[20px] border-red-500/10 pointer-events-none animate-pulse" />
             
             <motion.div
@@ -331,7 +345,6 @@ const DashboardStats = () => {
                 The wearable neural link has detected a sudden deceleration event. Emergency contacts are being notified. Vitals telemetry is streaming to local emergency services.
               </p>
               
-              {/* Vitals Snapshot */}
               <div className="grid grid-cols-3 gap-4 mb-6">
                 <div className="bg-white/5 border border-red-500/20 rounded-xl p-3">
                   <p className="text-xs text-gray-500 mb-1">Heart Rate</p>
