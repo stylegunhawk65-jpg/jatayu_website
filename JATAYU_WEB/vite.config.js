@@ -3,19 +3,18 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath } from 'url'
 
-// Custom Vite plugin to shim CommonJS compat subpaths in es-toolkit into clean ESM imports
+// Custom Vite plugin to shim all CommonJS compat subpaths in es-toolkit into clean ESM imports
 const esToolkitCompatPlugin = () => {
-  const compatFunctions = [
-    'range', 'get', 'omit', 'maxBy', 'sumBy', 'sortBy',
-    'throttle', 'minBy', 'last', 'isPlainObject', 'uniqBy'
-  ];
-
   return {
     name: 'es-toolkit-compat-shim',
+    enforce: 'pre', // Run before Vite's default resolvers
     resolveId(source) {
-      const match = source.match(/^es-toolkit\/compat\/(.+)$/);
-      if (match && compatFunctions.includes(match[1])) {
-        return `\0es-toolkit-compat:${match[1]}`;
+      if (source.includes('es-toolkit/compat/')) {
+        const parts = source.split('/');
+        const fnName = parts[parts.length - 1].replace(/\.js$/, '');
+        if (fnName && fnName !== 'index' && fnName !== 'compat') {
+          return `\0es-toolkit-compat:${fnName}`;
+        }
       }
       return null;
     },
